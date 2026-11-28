@@ -315,7 +315,7 @@ $('sampleToggle').addEventListener('click',()=>{store.set('fb_nosample',!store.g
 let device=null,linked=false,dropped=false,busy=false,byUser=false,away=false;
 let last=store.get('fb_last',null);                       // {t,bpm,bat}
 let hr=(()=>{const h=store.get('fb_hr',null);return h&&h.day===day()?h.pts:[];})();   // today's readings: [ms, bpm]
-let hrDirty=false,contact=false,live=null,liveAt=0;
+let hrDirty=false,contact=false,skin=false,live=null,liveAt=0;
 function saveHr(){if(!hrDirty)return;hrDirty=false;store.set('fb_hr',{day:day(),pts:hr});store.set('fb_last',last);}
 setInterval(saveHr,15000);window.addEventListener('pagehide',saveHr);
 
@@ -345,12 +345,15 @@ function header(msg){
 /* ---------- heart rate ---------- */
 function heartCard(){
   const fresh=linked&&live!=null&&Date.now()-liveAt<4000,badge=$('hrBadge');
-  badge.textContent=fresh?'Live':(linked?'Waiting for a beat':'Not live');badge.style.background=fresh?'#E3F1EA':'#EDEBE6';badge.style.color=fresh?'#16704A':'#4A4A4A';
+  const finding=linked&&!fresh&&skin;
+  badge.textContent=fresh?'Live':(linked?(skin?'Finding beat':'No contact'):'Not live');
+  badge.style.background=fresh?'#E3F1EA':(finding?'#FCF4EC':'#EDEBE6');badge.style.color=fresh?'#16704A':(finding?'#8A4510':'#4A4A4A');
+  const waitMsg=skin?'Skin contact. Finding a steady beat: keep still for a few seconds.':'No skin contact. Wear the band snug with the sensor against the skin, or rest a fingertip on it.';
   if(fresh){$('hrNow').textContent=live;$('hrNow').style.color='#141414';$('hrUnit').textContent='bpm';$('hrContact').textContent='Skin contact, steady beat.';}
   else if(last&&last.bpm){$('hrNow').textContent=last.bpm;$('hrNow').style.color=linked?'#141414':'#6A6A6A';$('hrUnit').textContent='bpm · last reading '+clock(last.t);
-    $('hrContact').textContent=linked?'No steady beat right now. Hold the sensor still and firm: a fingertip, or pressed tight on the wrist.':'Connect the band to see live readings.';}
+    $('hrContact').textContent=linked?waitMsg:'Connect the band to see live readings.';}
   else{$('hrNow').textContent='–';$('hrNow').style.color='#6A6A6A';$('hrUnit').textContent='bpm';
-    $('hrContact').textContent=linked?'No steady beat yet. Hold the sensor still and firm: a fingertip, or pressed tight on the wrist.':'Connect the band to see live readings.';}
+    $('hrContact').textContent=linked?waitMsg:'Connect the band to see live readings.';}
   if(hr.length){let lo=1e9,hi=0;for(const p of hr){if(p[1]<lo)lo=p[1];if(p[1]>hi)hi=p[1];}$('hrRange').textContent=lo+' – '+hi+' today';}else $('hrRange').textContent='No readings today';
 }
 let hrGeom=null;
@@ -377,11 +380,11 @@ function hrLeave(){$('hrCross').setAttribute('visibility','hidden');$('hrDot').s
 $('hrSvg').addEventListener('pointermove',hrHover);$('hrSvg').addEventListener('pointerdown',hrHover);$('hrSvg').addEventListener('pointerleave',hrLeave);
 
 function onHr(e){const v=e.target.value,f=v.getUint8(0),bpm=(f&1)?v.getUint16(1,true):v.getUint8(1);
-  const supported=!!(f&4);contact=(supported?!!(f&2):bpm>0)&&bpm>0;const now=Date.now();
+  const supported=!!(f&4);skin=supported?!!(f&2):bpm>0;contact=skin&&bpm>0;const now=Date.now();   // contact flag with bpm 0 = skin on, still finding the beat
   if(contact){live=bpm;liveAt=now;last=Object.assign({},last||{},{t:now,bpm:bpm});
     const n=hr.length;if(n&&now-hr[n-1][0]<5000)hr[n-1][1]=Math.round((hr[n-1][1]+bpm)/2);else{hr.push([now,bpm]);if(hr.length>6000)hr.shift();}
     hrDirty=true;}
-  setRow('Hr',contact?'#16704A':'#B85C14',contact?'Good contact':'No contact');
+  setRow('Hr',contact?'#16704A':(skin?'#B85C14':'#6A6A6A'),contact?'Good contact':(skin?'Finding beat':'No contact'));
   heartCard();if(!$('view-heart').hidden)drawHr();}
 function onBat(v){last=Object.assign({},last||{t:Date.now()},{bat:v.getUint8(0)});if(!last.t)last.t=Date.now();hrDirty=true;header();}
 
