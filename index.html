@@ -198,7 +198,7 @@ body:not(.nosample) .onlylive{display:none!important}
 <span style="font-size:14px; color:#5A5A5A">Battery</span><span style="font-size:14px; color:#5A5A5A">Estimated from voltage</span>
 </div>
   <div style="display:flex; align-items:baseline; justify-content:space-between">
-<span id="devBat" style="font-size:40px; font-weight:800; letter-spacing:-0.5px">–</span><span id="devBatNote" style="font-size:15px;font-weight:700">connect to read</span>
+<span style="display:inline-flex; align-items:center; gap:10px"><span id="devBat" style="font-size:40px; font-weight:800; letter-spacing:-0.5px">–</span><span id="devChg" hidden style="display:inline-flex; align-items:center; gap:4px; font-size:13px; font-weight:700; color:#16704A; background:#E3F1EA; border-radius:999px; padding:4px 10px"><svg width="14" height="14" viewBox="0 0 24 24" fill="#16704A" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>Charging</span></span><span id="devBatNote" style="font-size:15px;font-weight:700">connect to read</span>
 </div>
   <div style="height:12px; border-radius:5px; background:#E4E1DA; overflow:hidden; box-sizing:border-box" height="12"><i id="devBatBar" style="display:block; height:100%; background:#1E8A5A; border-radius:5px; width:0%"></i></div>
  </div><div style="background:#FCFCFB; border:1px solid #E4E1DA; border-radius:22px; padding:18px; box-sizing:border-box; display:flex; flex-direction:column; gap:6px">
@@ -315,7 +315,7 @@ $('sampleToggle').addEventListener('click',()=>{store.set('fb_nosample',!store.g
 let device=null,linked=false,dropped=false,busy=false,byUser=false,away=false;
 let last=store.get('fb_last',null);                       // {t,bpm,bat}
 let hr=(()=>{const h=store.get('fb_hr',null);return h&&h.day===day()?h.pts:[];})();   // today's readings: [ms, bpm]
-let hrDirty=false,contact=false,skin=false,live=null,liveAt=0;
+let hrDirty=false,contact=false,skin=false,live=null,liveAt=0,hr1=[];   // hr1: last minute, one reading per second (not saved)
 function saveHr(){if(!hrDirty)return;hrDirty=false;store.set('fb_hr',{day:day(),pts:hr});store.set('fb_last',last);}
 setInterval(saveHr,15000);window.addEventListener('pagehide',saveHr);
 
@@ -337,6 +337,7 @@ function header(msg){
   const bat=last&&last.bat!=null?last.bat:null;
   $('devBat').textContent=bat==null?'–':bat+'%';$('devBatBar').style.width=(bat==null?0:bat)+'%';
   $('devBatNote').textContent=bat==null?'connect to read':(linked?'reading now':'at '+clock(last.t));
+  $('devChg').hidden=!(linked&&chg);
   $('devLast').textContent=last?(new Date(last.t).toDateString()===new Date().toDateString()?'today, ':new Date(last.t).toLocaleDateString([], {day:'numeric',month:'short'})+', ')+clock(last.t):'–';
   setRow('Ble',linked?'#16704A':'#6A6A6A',linked?'Linked':'Off');
   if(!linked)setRow('Hr','#6A6A6A','–');
@@ -359,19 +360,22 @@ function heartCard(){
 let hrGeom=null;
 function drawHr(){
   const path=$('hrPath');
-  if(!hr.length){path.setAttribute('d','');$('hrEmpty').setAttribute('visibility','visible');$('hrYhi').textContent='';$('hrYlo').textContent='';$('hrT0').textContent='';$('hrT1').textContent='';hrGeom=null;return;}
+  // x axis: the last 1 minute (one point per second, live); y axis: today's range, as before
+  const t1=Date.now(),t0=t1-60000;hr1=hr1.filter(p=>p[0]>=t0);
+  $('hrT0').textContent='1 min ago';$('hrT1').textContent='now';
+  if(!hr1.length){path.setAttribute('d','');$('hrEmpty').textContent=hr.length?'No readings in the last minute':'No readings yet today';$('hrEmpty').setAttribute('visibility','visible');$('hrYhi').textContent='';$('hrYlo').textContent='';hrGeom=null;return;}
   $('hrEmpty').setAttribute('visibility','hidden');
-  let lo=1e9,hi=0;for(const p of hr){if(p[1]<lo)lo=p[1];if(p[1]>hi)hi=p[1];}
+  let lo=1e9,hi=0;for(const p of hr.concat(hr1)){if(p[1]<lo)lo=p[1];if(p[1]>hi)hi=p[1];}
   lo=Math.floor((lo-5)/10)*10;hi=Math.ceil((hi+5)/10)*10;if(hi-lo<30){const m=(lo+hi)/2;lo=Math.floor((m-15)/10)*10;hi=lo+30;}
-  const t0=hr[0][0],t1=Math.max(hr[hr.length-1][0],t0+60000);
   const X=t=>(t-t0)/(t1-t0)*338,Y=v=>100-(v-lo)/(hi-lo)*90;
   let d='',prev=null;
-  for(const p of hr){d+=(prev!=null&&p[0]-prev<30000?'L':'M')+X(p[0]).toFixed(1)+','+Y(p[1]).toFixed(1)+' ';prev=p[0];}
-  path.setAttribute('d',d);$('hrYhi').textContent=hi;$('hrYlo').textContent=lo;$('hrT0').textContent=clock(t0);$('hrT1').textContent=clock(t1);
-  hrGeom={X,Y};
+  for(const p of hr1){d+=(prev!=null&&p[0]-prev<3000?'L':'M')+X(p[0]).toFixed(1)+','+Y(p[1]).toFixed(1)+' ';prev=p[0];}
+  if(hr1.length===1)d+='l0.1,0';
+  path.setAttribute('d',d);$('hrYhi').textContent=hi;$('hrYlo').textContent=lo;
+  hrGeom={X,Y,pts:hr1.slice()};
 }
-function hrHover(e){if(!hrGeom||!hr.length)return;const svg=$('hrSvg'),r=svg.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*350;
-  let best=null,bd=1e9;for(const p of hr){const d=Math.abs(hrGeom.X(p[0])-x);if(d<bd){bd=d;best=p;}}
+function hrHover(e){if(!hrGeom||!hrGeom.pts.length)return;const svg=$('hrSvg'),r=svg.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*350;
+  let best=null,bd=1e9;for(const p of hrGeom.pts){const d=Math.abs(hrGeom.X(p[0])-x);if(d<bd){bd=d;best=p;}}
   if(!best)return;const px=hrGeom.X(best[0]),py=hrGeom.Y(best[1]);
   $('hrCross').setAttribute('x1',px);$('hrCross').setAttribute('x2',px);$('hrCross').setAttribute('visibility','visible');
   $('hrDot').setAttribute('cx',px);$('hrDot').setAttribute('cy',py);$('hrDot').setAttribute('visibility','visible');
@@ -381,11 +385,13 @@ $('hrSvg').addEventListener('pointermove',hrHover);$('hrSvg').addEventListener('
 
 function onHr(e){const v=e.target.value,f=v.getUint8(0),bpm=(f&1)?v.getUint16(1,true):v.getUint8(1);
   const supported=!!(f&4);skin=supported?!!(f&2):bpm>0;contact=skin&&bpm>0;const now=Date.now();   // contact flag with bpm 0 = skin on, still finding the beat
-  if(contact){live=bpm;liveAt=now;last=Object.assign({},last||{},{t:now,bpm:bpm});
+  if(contact){live=bpm;liveAt=now;last=Object.assign({},last||{},{t:now,bpm:bpm});hr1.push([now,bpm]);
     const n=hr.length;if(n&&now-hr[n-1][0]<5000)hr[n-1][1]=Math.round((hr[n-1][1]+bpm)/2);else{hr.push([now,bpm]);if(hr.length>6000)hr.shift();}
     hrDirty=true;}
   setRow('Hr',contact?'#16704A':(skin?'#B85C14':'#6A6A6A'),contact?'Good contact':(skin?'Finding beat':'No contact'));
   heartCard();if(!$('view-heart').hidden)drawHr();}
+let chg=false;const FB_SVC='19b10000-e8f2-537e-4f6c-d104768a1214',CHG_CHR='19b10002-e8f2-537e-4f6c-d104768a1214';
+function onChg(v){chg=v.getUint8(0)===1;header();}
 function onBat(v){last=Object.assign({},last||{t:Date.now()},{bat:v.getUint8(0)});if(!last.t)last.t=Date.now();hrDirty=true;header();}
 
 /* ---------- connect, and stay connected only while the page is on screen ---------- */
@@ -398,13 +404,15 @@ async function attach(){
   linked=true;busy=false;
   try{const b=await (await g.getPrimaryService('battery_service')).getCharacteristic('battery_level');onBat(await b.readValue());
     if(!b._fb){b._fb=1;b.addEventListener('characteristicvaluechanged',e=>onBat(e.target.value));}await b.startNotifications();}catch(e){}
+  try{const c=await (await g.getPrimaryService(FB_SVC)).getCharacteristic(CHG_CHR);onChg(await c.readValue());   // charging flag (firmware from 28 Nov)
+    if(!c._fb){c._fb=1;c.addEventListener('characteristicvaluechanged',e=>onChg(e.target.value));}await c.startNotifications();}catch(e){chg=false;}
   header();heartCard();
 }
 async function connect(){
   if(!navigator.bluetooth){header('This browser cannot use Bluetooth. On iPhone open this page in the Bluefy app; on Android or a laptop use Chrome or Edge.');return;}
   busy=true;dropped=false;header();
   try{
-    if(!device){device=await navigator.bluetooth.requestDevice({filters:[{services:['heart_rate']}],optionalServices:['battery_service']});
+    if(!device){device=await navigator.bluetooth.requestDevice({filters:[{services:['heart_rate']}],optionalServices:['battery_service',FB_SVC]});
       device.addEventListener('gattserverdisconnected',onGone);}
     await attach();
   }catch(e){busy=false;linked=false;const had=!!device;device=null;
@@ -418,6 +426,7 @@ document.addEventListener('visibilitychange',()=>{
 
 applySample();header();heartCard();route();
 setInterval(()=>{if(!linked&&!busy&&!dropped)header();heartCard();},20000);
+setInterval(()=>{if(!$('view-heart').hidden)drawHr();},1000);   // keep the 1-minute window sliding
 </script>
 </body>
 </html>
