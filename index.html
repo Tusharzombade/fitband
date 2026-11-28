@@ -222,7 +222,7 @@ body:not(.nosample) .onlylive{display:none!important}
   <div style="display:flex; align-items:center; justify-content:space-between; padding:13px 0; border-top:1px solid #EEEBE5; font-size:15px">
 <span>Firmware</span><span style="font-weight:700">Test build</span>
 </div>
- </div><button type="button" id="findBand" disabled style="height:46px; border-radius:14px; border:1px solid #CFCBC3; background:#FCFCFB; font-weight:700; font-size:15px; display:flex; align-items:center; justify-content:center; box-sizing:border-box; width:100%; font-family:inherit; color:#141414; cursor:pointer; margin-top:auto" height="46" width="100%">Find my band · planned</button><div style="font-size:12px;color:#6A6A6A;text-align:center">Profile, reminders and food preferences are in Settings (gear icon)</div></section>
+ </div><button type="button" id="findBand" disabled style="height:46px; border-radius:14px; border:1px solid #CFCBC3; background:#FCFCFB; font-weight:700; font-size:15px; display:flex; align-items:center; justify-content:center; box-sizing:border-box; width:100%; font-family:inherit; color:#141414; cursor:pointer; margin-top:auto" height="46" width="100%">Find my band · planned</button><div style="font-size:12px;color:#6A6A6A;text-align:center">Profile, reminders and food preferences are in Settings (gear icon)</div><div style="background: #FCFCFB; border: 1px solid #E4E1DA; border-radius: 22px; padding: 18px; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px"><span style="font-size: 17px; font-weight: 700">Switch off</span><span id="offNote" style="font-size: 14px; color: #5A5A5A; line-height: 1.45">Turns the band fully off to save the battery. To switch it on again, plug it into a charger or a USB port.</span><button type="button" id="offBtn" disabled style="height: 46px; border-radius: 14px; border: 1px solid #CFCBC3; background: #FCFCFB; color: #141414; font-size: 15px; font-weight: 700; font-family: inherit; flex: 1; flex: none; width: 100%">Switch off band</button><div id="offAsk" hidden style="display: flex; flex-direction: column; gap: 10px"><span style="font-size: 15px; font-weight: 700">Switch the band off now?</span><div style="display: flex; gap: 8px"><button type="button" id="offNo" style="height: 46px; border-radius: 14px; border: 1px solid #CFCBC3; background: #FCFCFB; color: #141414; font-size: 15px; font-weight: 700; font-family: inherit; flex: 1">Cancel</button><button type="button" id="offYes" style="height: 46px; border-radius: 14px; border: 1px solid #CFCBC3; background: #FCFCFB; color: #141414; font-size: 15px; font-weight: 700; font-family: inherit; flex: 1; background: #A3302A; border-color: #A3302A; color: #FFFFFF">Switch off</button></div></div></div></section>
 <section id="view-summary" hidden style="display: flex; flex-direction: column; gap: 14px"><div class="sample" style="background: #FCFCFB; border: 1px solid #E4E1DA; border-radius: 22px; padding: 18px; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; gap: 6px"><span style="font-size: 15px; font-weight: 700">Preview of the planned app</span><span style="font-size: 14px; color: #5A5A5A; line-height: 1.45">Cards marked “Sample data” show example numbers, not readings from your band. Live today: steps (Today tab), heart rate (Heart tab) and battery (Device tab).</span></div><div class="onlylive" style="background: #FCFCFB; border: 1px solid #E4E1DA; border-radius: 22px; padding: 18px; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px"><span style="font-size: 17px; font-weight: 700">Nothing live here yet</span><span style="font-size: 14px; color: #5A5A5A; line-height: 1.45">The end-of-day summary needs steps and stored data from the band.</span></div><div class="sample" style="display: flex; flex-direction: column; gap: 6px"><span style="align-self: flex-start; margin-left: 4px; font-size: 11px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: #5A5A5A; border: 1px dashed #A9A59C; border-radius: 6px; padding: 2px 7px">Sample data</span><div style="background: #FCFCFB; border: 1px solid #E4E1DA; border-radius: 22px; padding: 20px; display: flex; flex-direction: column; gap: 12px">
     <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px"><span style="font-size: 17px; font-weight: 700">Today’s summary</span><span style="font-size: 14px; color: #5A5A5A">10:30 pm</span></div>
     <span style="font-size: 32px; font-weight: 800; line-height: 1.1">5 of 7 <span style="font-size: 17px; font-weight: 600; color: #5A5A5A">planned items done</span></span>
@@ -312,7 +312,7 @@ function applySample(){const hide=store.get('fb_nosample',false);document.body.c
 $('sampleToggle').addEventListener('click',()=>{store.set('fb_nosample',!store.get('fb_nosample',false));applySample();});
 
 /* ---------- band state ---------- */
-let device=null,linked=false,dropped=false,busy=false,byUser=false,away=false;
+let device=null,linked=false,dropped=false,busy=false,byUser=false,away=false,offMsg='';
 let last=store.get('fb_last',null);                       // {t,bpm,bat}
 let hr=(()=>{const h=store.get('fb_hr',null);return h&&h.day===day()?h.pts:[];})();   // today's readings: [ms, bpm]
 let hrDirty=false,contact=false,skin=false,live=null,liveAt=0,hr1=[];   // hr1: last minute, one reading per second (not saved)
@@ -330,6 +330,7 @@ function header(msg){
     s.style.color='#5A5A5A';s.textContent='Connected · live while the app is open';}
   else{b.style.cssText=BTN_CONNECT;b.removeAttribute('aria-label');b.innerHTML=BT_ICON+(busy?(device?'Reconnecting…':'Connecting…'):'Connect');b.disabled=busy;
     if(msg){s.style.color='#8A4510';s.textContent=msg;}
+    else if(offMsg){s.style.color='#5A5A5A';s.textContent=offMsg;}
     else if(dropped){s.style.color='#8A4510';s.textContent='Disconnected'+(last?'. Readings up to '+clock(last.t)+' are saved on this phone. Connect again to continue.':'. Connect again to continue.');}
     else{s.style.color='#5A5A5A';s.textContent=last?'Not connected · last updated '+ago(last.t)+', '+clock(last.t):'Not connected';}}
   // Device tab
@@ -342,6 +343,7 @@ function header(msg){
   setRow('Ble',linked?'#16704A':'#6A6A6A',linked?'Linked':'Off');
   if(!linked){setRow('Hr','#6A6A6A','–');setRow('Mot','#6A6A6A','–');}
   stepCard();
+  $('offBtn').disabled=!linked;if(!linked){$('offAsk').hidden=true;$('offBtn').hidden=false;}
 }
 
 /* ---------- heart rate ---------- */
@@ -427,7 +429,7 @@ async function attach(){
 }
 async function connect(){
   if(!navigator.bluetooth){header('This browser cannot use Bluetooth. On iPhone open this page in the Bluefy app; on Android or a laptop use Chrome or Edge.');return;}
-  busy=true;dropped=false;header();
+  busy=true;dropped=false;offMsg='';header();
   try{
     if(!device){device=await navigator.bluetooth.requestDevice({filters:[{services:['heart_rate']}],optionalServices:['battery_service',FB_SVC]});
       device.addEventListener('gattserverdisconnected',onGone);}
@@ -436,6 +438,18 @@ async function connect(){
     header(e&&e.name==='NotFoundError'&&!had?'No band chosen. Tap Connect to try again.':'Could not reach the band: '+(e&&e.message||e)+'. Check it is on and close other apps linked to it, then tap Connect.');}
 }
 $('connect').addEventListener('click',()=>{if(linked&&device&&device.gatt.connected){byUser=true;device.gatt.disconnect();}else if(!busy)connect();});
+/* ---------- switch the band off (firmware from 29 Nov: control characteristic, 0x4F) ---------- */
+const CTRL_CHR='19b10005-e8f2-537e-4f6c-d104768a1214';
+$('offBtn').addEventListener('click',()=>{if(!linked)return;$('offBtn').hidden=true;$('offAsk').hidden=false;});
+$('offNo').addEventListener('click',()=>{$('offAsk').hidden=true;$('offBtn').hidden=false;});
+$('offYes').addEventListener('click',async()=>{
+  $('offAsk').hidden=true;$('offBtn').hidden=false;
+  let c=null;try{c=await (await device.gatt.getPrimaryService(FB_SVC)).getCharacteristic(CTRL_CHR);}catch(e){}
+  if(!c){$('offNote').textContent='This band’s firmware cannot switch off yet. Update the firmware first.';return;}
+  byUser=true;offMsg='Band switched off. Plug it into a charger or a USB port to switch it on.';
+  try{await c.writeValue(Uint8Array.of(0x4F));}catch(e){}   // the band may drop the link before replying
+  setTimeout(()=>{if(linked){byUser=false;offMsg='';$('offNote').textContent='The band did not switch off. Try again.';}header();},3000);
+});
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){if(linked&&device&&device.gatt.connected){away=true;saveHr();device.gatt.disconnect();}}
   else if(away){away=false;if(device&&!busy&&!linked)connect();}
